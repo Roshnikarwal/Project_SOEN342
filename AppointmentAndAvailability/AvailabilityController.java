@@ -39,6 +39,7 @@ public class AvailabilityController {
         return dataStore.getAvailabilitySlots().stream()
                 .filter(criteria::matches)
                 .filter(slot -> !dataStore.isSlotBooked(slot.getSlotId()))
+                .filter(slot -> !dataStore.hasOverlappingAppointment(slot))
                 .sorted(Comparator.comparing(AvailabilitySlot::getStartTime)
                         .thenComparing(AvailabilitySlot::getSlotId))
                 .collect(Collectors.toList());

@@ -63,17 +63,63 @@ public class ClinicDataStore {
 
     // Check whether a slot has already been booked
     public boolean isSlotBooked(Long slotId) {
-        for (Appointment appointment : appointments) {
-            if (appointment.getSlot().getSlotId().equals(slotId)
-                    && appointment.getStatus().equals("CONFIRMED")) {
-                return true;
-            }
+     for (Appointment appointment : appointments) {
+        if (appointment.getSlot().getSlotId().equals(slotId)
+                && !appointment.getStatus().equals("CANCELLED")) {
+            return true;
         }
-        return false;
     }
+     return false;
+}
 
     // Retrieve all availability slots for CSV export
     public List<AvailabilitySlot> getAvailabilitySlots() {
         return new ArrayList<>(slots);
     }
+
+    // Find an appointment by ID
+     public Appointment findAppointment(Long appointmentId) {
+      for (Appointment appointment : appointments) {
+        if (appointment.getAppointmentId().equals(appointmentId)) {
+            return appointment;
+        }
+    }
+    return null;
+}
+
+    // Retrieve all appointments
+     public List<Appointment> getAppointments() {
+     return new ArrayList<>(appointments);
+}
+
+// Check whether a professional has an overlapping appointment
+public boolean hasOverlappingAppointment(AvailabilitySlot requestedSlot) {
+
+    for (Appointment appointment : appointments) {
+
+        // Cancelled appointments do not block availability
+        if ("CANCELLED".equals(appointment.getStatus())) {
+            continue;
+        }
+
+        AvailabilitySlot existingSlot = appointment.getSlot();
+
+        boolean sameProfessional =
+                existingSlot.getProfessional().getProfessionalId()
+                        .equals(requestedSlot.getProfessional()
+                                .getProfessionalId());
+
+        boolean overlaps =
+                requestedSlot.getStartTime()
+                        .isBefore(existingSlot.getEndTime())
+                && requestedSlot.getEndTime()
+                        .isAfter(existingSlot.getStartTime());
+
+        if (sameProfessional && overlaps) {
+            return true;
+        }
+    }
+
+    return false;
+}
 }

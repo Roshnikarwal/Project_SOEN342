@@ -1,2 +1,6 @@
 out/
 *.class
+
+# Build files
+target/
+out/
