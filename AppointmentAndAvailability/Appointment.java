@@ -83,6 +83,27 @@ public class Appointment {
         resourceAllocations.add(allocation);
     }
 
+    /** A cancelled appointment no longer holds its resources. */
+    public boolean holdsResources() {
+        return status != AppointmentStatus.CANCELLED;
+    }
+
+    /** Rebuilds an appointment that was saved in the database. */
+    public static Appointment restore(Long appointmentId, Patient patient,
+            HealthcareProfessional professional, AvailabilitySlot slot,
+            AppointmentStatus status, String additionalNotes, Referral referral,
+            LocalDateTime arrivalTime, Consultation consultation,
+            ServiceType serviceType) {
+        Appointment appointment = new Appointment(
+                appointmentId, patient, professional, slot, serviceType);
+        appointment.status = status;
+        appointment.additionalNotes = additionalNotes == null ? "" : additionalNotes;
+        appointment.referral = referral;
+        appointment.arrivalTime = arrivalTime;
+        appointment.consultation = consultation;
+        return appointment;
+    }
+
     public void cancel() {
         if (status != AppointmentStatus.CONFIRMED) {
             throw new IllegalStateException(

@@ -24,4 +24,9 @@ public class ResourceAllocation {
     public Resource getResource() { return resource; }
     public LocalDateTime getStartTime() { return startTime; }
     public LocalDateTime getEndTime() { return endTime; }
+
+    /** Periods that only touch (9:00-9:30 and 9:30-10:00) do not overlap. */
+    public boolean overlaps(LocalDateTime start, LocalDateTime end) {
+        return startTime.isBefore(end) && endTime.isAfter(start);
+    }
 }

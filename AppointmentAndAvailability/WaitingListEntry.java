@@ -40,6 +40,17 @@ public class WaitingListEntry {
     public WaitingListStatus getStatus() { return status; }
     public AvailabilitySlot getOfferedSlot() { return offeredSlot; }
 
+    /** Rebuilds an entry that was saved in the database. */
+    public static WaitingListEntry restore(Long entryId, Patient patient,
+            int priority, LocalDate requestedFrom, LocalDate requestedTo,
+            WaitingListStatus status, AvailabilitySlot offeredSlot) {
+        WaitingListEntry entry = new WaitingListEntry(
+                entryId, patient, priority, requestedFrom, requestedTo);
+        entry.status = status;
+        entry.offeredSlot = offeredSlot;
+        return entry;
+    }
+
     public void changePriority(int priority) {
         if (status == WaitingListStatus.REMOVED || status == WaitingListStatus.BOOKED) {
             throw new IllegalStateException("Priority cannot be changed for a closed entry.");

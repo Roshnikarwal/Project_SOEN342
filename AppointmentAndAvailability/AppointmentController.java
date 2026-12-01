@@ -14,6 +14,8 @@ public class AppointmentController {
     public AppointmentController(ClinicDataStore dataStore) {
         this.dataStore = dataStore;
         this.resourceAllocator = new ResourceAllocationController();
+        // continue the numbering after the appointments loaded from the database
+        this.nextAppointmentId = dataStore.maxAppointmentId() + 1;
     }
 
     public Appointment bookAppointment(
@@ -88,6 +90,23 @@ public class AppointmentController {
             if (dataStore.hasOverlappingAppointment(slot)) {
                 throw new IllegalStateException(
                         "The professional already has an overlapping appointment.");
+            }
+
+            // 6b. The resources required by the service must be free
+            //     (resource double-booking prevention)
+            if (serviceType != null) {
+                List<Resource> unavailable = dataStore.findUnavailableResources(
+                        serviceType.getResourceRequirements(),
+                        slot.getStartTime(), slot.getEndTime());
+                if (!unavailable.isEmpty()) {
+                    StringBuilder names = new StringBuilder();
+                    for (Resource resource : unavailable) {
+                        if (names.length() > 0) names.append(", ");
+                        names.append(resource.getName());
+                    }
+                    throw new IllegalStateException(
+                            "Required resource not available: " + names + ".");
+                }
             }
 
             // 7. Create appointment

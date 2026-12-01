@@ -3,6 +3,8 @@ package app;
 
 import AppointmentAndAvailability.*;
 import data.ClinicDataStore;
+import data.DatabaseConnection;
+import data.PersistenceException;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -21,7 +23,12 @@ public class Main {
 
         System.out.println("Clinic Appointment Tracking System");
 
-        ClinicDataStore store = new ClinicDataStore();
+        // Data is saved in clinic.db. Start with "--memory" to save nothing.
+        boolean inMemory = args.length > 0 && args[0].equals("--memory");
+
+        ClinicDataStore store = inMemory
+                ? new ClinicDataStore()
+                : new ClinicDataStore(new DatabaseConnection("clinic.db"));
         CSVAvailabilityService csv = new CSVAvailabilityService(store);
         AvailabilityController controller = new AvailabilityController(store);
         AppointmentController appointments = new AppointmentController(store);
@@ -56,6 +63,7 @@ public class Main {
                         + "\n14. View referrals"
                         + "\n15. Update referral status"
                         + "\n16. Define service type and resource requirements"
+                        + "\n17. View resources and their bookings"
                         + "\n0. Exit");
 
                 System.out.print("Choose an option: ");
@@ -127,6 +135,10 @@ public class Main {
                             defineServiceType(input, store);
                             break;
 
+                        case "17":
+                            viewResources(store);
+                            break;
+
                         case "0":
                             running = false;
                             break;
@@ -135,10 +147,57 @@ public class Main {
                             System.out.println("Choose a listed option.");
                     }
 
+                    // save the changes made by this option to SQLite
+                    store.persistAll();
+
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     System.out.println(
                             "Unable to complete request: " + e.getMessage());
+                } catch (PersistenceException e) {
+                    System.out.println(
+                            "Could not save to the database: " + e.getMessage());
                 }
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    // Resource management: every resource and the appointments that hold it
+    private static void viewResources(ClinicDataStore store) {
+
+        List<Resource> resources = store.getResources();
+
+        if (resources.isEmpty()) {
+            System.out.println(
+                    "No resources yet. Define a service type (option 16) first.");
+            return;
+        }
+
+        for (Resource resource : resources) {
+
+            System.out.println(resource.getName() + " (" + resource.getType() + ")");
+
+            boolean booked = false;
+
+            for (Appointment appointment : store.getAppointments()) {
+                if (!appointment.holdsResources()) {
+                    continue;
+                }
+                for (ResourceAllocation allocation
+                        : appointment.getResourceAllocations()) {
+                    if (allocation.getResource().equals(resource)) {
+                        booked = true;
+                        System.out.println("  appointment "
+                                + appointment.getAppointmentId() + ": "
+                                + allocation.getStartTime() + " - "
+                                + allocation.getEndTime());
+                    }
+                }
+            }
+
+            if (!booked) {
+                System.out.println("  not booked");
             }
         }
     }

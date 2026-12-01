@@ -23,6 +23,18 @@ public class ClinicalEntry {
         this.timestamp = LocalDateTime.now();
     }
 
+    /** Used when an entry is loaded from the database (keeps its saved time). */
+    public ClinicalEntry(String observations, String diagnosis,
+                         String treatment, boolean followUpRequired,
+                         LocalDateTime timestamp) {
+        if (timestamp == null) throw new IllegalArgumentException("Timestamp is required.");
+        this.observations = observations;
+        this.diagnosis = diagnosis;
+        this.treatment = treatment == null ? "" : treatment;
+        this.followUpRequired = followUpRequired;
+        this.timestamp = timestamp;
+    }
+
     public String getObservations() { return observations; }
     public String getDiagnosis() { return diagnosis; }
     public String getTreatment() { return treatment; }
