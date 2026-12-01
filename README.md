@@ -9,20 +9,14 @@
 
 ## Run the application
 
-Requirements: a Java Development Kit (JDK) with `javac` and `java` available in PowerShell.
+Requirements: Java 17 or later and Maven.
 
-Open PowerShell in the project root (`Project_SOEN342`) and compile the application:
-
-```powershell
-$build = Join-Path $env:TEMP "soen342-build"
-New-Item -ItemType Directory -Force $build | Out-Null
-javac -d $build app\Main.java AppointmentAndAvailability\*.java data\*.java
-```
-
-Start the command-line application from the same project-root directory:
+Open PowerShell in the project root (`Project_SOEN342`) and run the application with Maven:
 
 ```powershell
-java -cp $build app.Main
+mvn compile exec:java -Dexec.mainClass=app.Main
 ```
 
-The application starts with an empty in-memory store. To search the sample availability, choose **4. Import availability from CSV** and enter `csv/availability.csv`. Then choose **2. Search availability**. You can also choose **3. Make availability** to create slots during the current run. The store is reset when the application exits, so export any availability you want to keep using **5. Export availability to CSV**.
+The application starts with an empty in-memory store. To search the sample availability, choose **4. Import availability from CSV** and enter `csv/availability.csv`, then choose **2. Search availability**. Choose **3. Make availability** to create slots during the current run. Use **5. Export availability to CSV** to save availability before exiting.
+
+For a basic consultation flow, book an appointment, choose **11. Register patient arrival**, then **12. Record consultation**. Choose **13. View patient clinical record** to see its entries. Referrals can be created and assigned to an appointment with option **10**.

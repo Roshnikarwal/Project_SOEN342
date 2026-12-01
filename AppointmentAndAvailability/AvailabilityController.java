@@ -9,10 +9,8 @@ import java.time.DayOfWeek;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Search and maintain clinic availability. */
@@ -61,7 +59,7 @@ public class AvailabilityController {
 
     /** UML operation: create one availability block for each matching scheduled date. */
     public List<AvailabilitySlot> makeAvailability(Long professionalId,
-            AvailabilityPattern pattern, LocalDate fromDate, LocalDate toDate) {
+            RepetitionPattern pattern, LocalDate fromDate, LocalDate toDate) {
         if (professionalId == null || pattern == null || fromDate == null || toDate == null) {
             throw new IllegalArgumentException("Professional, pattern, and date range are required.");
         }
@@ -85,10 +83,9 @@ public class AvailabilityController {
                     !date.isAfter(toDate); date = date.plusDays(1)) {
                 for (Schedule schedule : schedules) {
                     DayOfWeek scheduleDay = DayOfWeek.valueOf(schedule.getDayOfWeek());
-                    boolean matches = pattern == AvailabilityPattern.DAILY
-                            || (pattern == AvailabilityPattern.WEEKLY && date.getDayOfWeek() == scheduleDay)
-                            || (pattern == AvailabilityPattern.MONTHLY
-                                && date.getDayOfMonth() == fromDate.getDayOfMonth());
+                    boolean matches = pattern.occursOn(date)
+                            && (pattern.getType() == RepetitionPattern.Type.DAILY
+                                || date.getDayOfWeek() == scheduleDay);
                     if (!matches) continue;
 
                     LocalDateTime start = date.atTime(schedule.getStartTime());
@@ -131,19 +128,17 @@ public class AvailabilityController {
         }
     }
 
-    /**
-     * Create one or more slots over an inclusive date range. A zero slotLength
-     * creates one block per matching date; positive values split each day's
-     * working period into slots of that many minutes.
-     */
+    /** Generate availability from a reusable recurrence pattern. */
     public List<AvailabilitySlot> makeAvailability(
             HealthcareProfessional professional,
-            LocalDate fromDate, LocalDate toDate,
-            AvailabilityPattern pattern, Set<DayOfWeek> weekDays,
-            int monthDay, LocalTime startTime, LocalTime endTime,
-            int slotLength) {
-        if (professional == null || fromDate == null || toDate == null
-                || pattern == null || startTime == null || endTime == null) {
+            RepetitionPattern pattern,
+            LocalDate fromDate,
+            LocalDate toDate,
+            LocalTime startTime,
+            LocalTime endTime,
+            int slotLengthMinutes) {
+        if (professional == null || pattern == null || fromDate == null || toDate == null
+                || startTime == null || endTime == null) {
             throw new IllegalArgumentException("Availability information cannot be null.");
         }
         if (toDate.isBefore(fromDate)) {
@@ -152,39 +147,25 @@ public class AvailabilityController {
         if (!endTime.isAfter(startTime)) {
             throw new IllegalArgumentException("End time must be after start time.");
         }
-        if (slotLength < 0) {
+        if (slotLengthMinutes < 0) {
             throw new IllegalArgumentException("Slot length cannot be negative.");
         }
-        if (pattern == AvailabilityPattern.WEEKLY
-                && (weekDays == null || weekDays.isEmpty())) {
-            throw new IllegalArgumentException("Select at least one weekday for a weekly pattern.");
-        }
-        if (pattern == AvailabilityPattern.MONTHLY && (monthDay < 1 || monthDay > 31)) {
-            throw new IllegalArgumentException("Monthly day must be between 1 and 31.");
-        }
 
-        Set<DayOfWeek> selectedDays = weekDays == null
-                ? Set.of() : new HashSet<>(weekDays);
-        List<LocalDate> matchingDates = new ArrayList<>();
-        for (LocalDate date = fromDate; !date.isAfter(toDate); date = date.plusDays(1)) {
-            boolean matches = pattern == AvailabilityPattern.DAILY
-                    || (pattern == AvailabilityPattern.WEEKLY && selectedDays.contains(date.getDayOfWeek()))
-                    || (pattern == AvailabilityPattern.MONTHLY && date.getDayOfMonth() == monthDay);
-            if (matches) matchingDates.add(date);
+        long periodMinutes = ChronoUnit.MINUTES.between(startTime, endTime);
+        if (slotLengthMinutes > periodMinutes) {
+            throw new IllegalArgumentException("Slot length cannot exceed the availability period.");
         }
 
         List<LocalDateTime[]> candidates = new ArrayList<>();
-        long minutes = ChronoUnit.MINUTES.between(startTime, endTime);
-        if (slotLength > minutes) {
-            throw new IllegalArgumentException("Slot length cannot exceed the availability period.");
-        }
-        for (LocalDate date : matchingDates) {
-            if (slotLength == 0) {
+        for (LocalDate date = fromDate; !date.isAfter(toDate); date = date.plusDays(1)) {
+            if (!pattern.occursOn(date)) continue;
+            if (slotLengthMinutes == 0) {
                 candidates.add(new LocalDateTime[]{date.atTime(startTime), date.atTime(endTime)});
             } else {
-                for (long offset = 0; offset + slotLength <= minutes; offset += slotLength) {
+                for (long offset = 0; offset + slotLengthMinutes <= periodMinutes;
+                        offset += slotLengthMinutes) {
                     LocalDateTime start = date.atTime(startTime).plusMinutes(offset);
-                    candidates.add(new LocalDateTime[]{start, start.plusMinutes(slotLength)});
+                    candidates.add(new LocalDateTime[]{start, start.plusMinutes(slotLengthMinutes)});
                 }
             }
         }
@@ -193,13 +174,20 @@ public class AvailabilityController {
             List<AvailabilitySlot> existing = dataStore.getAvailabilitySlots();
             List<AvailabilitySlot> created = new ArrayList<>();
             long nextId = existing.stream().mapToLong(s -> s.getSlotId()).max().orElse(0L) + 1L;
-            for (LocalDateTime[] candidate : candidates) {
-                boolean overlaps = overlapsProfessionalSlot(existing, professional, candidate[0], candidate[1])
-                        || overlapsProfessionalSlot(created, professional, candidate[0], candidate[1]);
-                if (overlaps) {
+            for (LocalDateTime[] interval : candidates) {
+                if (overlapsProfessionalSlot(existing, professional, interval[0], interval[1])
+                        || overlapsProfessionalSlot(created, professional, interval[0], interval[1])) {
                     continue;
-                } else {
-                    created.add(new AvailabilitySlot(nextId++, professional, candidate[0], candidate[1]));
+                }
+                created.add(new AvailabilitySlot(nextId++, professional, interval[0], interval[1]));
+            }
+            if (pattern.getType() == RepetitionPattern.Type.WEEKLY) {
+                for (DayOfWeek day : pattern.getDaysOfWeek()) {
+                    professional.updateSchedule(new Schedule(day.name(), startTime, endTime));
+                }
+            } else if (pattern.getType() == RepetitionPattern.Type.DAILY) {
+                for (DayOfWeek day : DayOfWeek.values()) {
+                    professional.updateSchedule(new Schedule(day.name(), startTime, endTime));
                 }
             }
             for (AvailabilitySlot slot : created) dataStore.addAvailabilitySlot(slot);

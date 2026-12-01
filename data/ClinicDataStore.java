@@ -4,7 +4,11 @@ package data;
 import AppointmentAndAvailability.Appointment;
 import AppointmentAndAvailability.Patient;
 import AppointmentAndAvailability.AvailabilitySlot;
+import AppointmentAndAvailability.AvailabilityStatus;
 import AppointmentAndAvailability.HealthcareProfessional;
+import AppointmentAndAvailability.Referral;
+import AppointmentAndAvailability.WaitingListEntry;
+import AppointmentAndAvailability.ServiceType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +19,9 @@ public class ClinicDataStore {
     private final List<Patient> patients = new ArrayList<>();
     private final List<AvailabilitySlot> slots = new ArrayList<>();
     private final List<Appointment> appointments = new ArrayList<>();
+    private final List<Referral> referrals = new ArrayList<>();
+    private final List<WaitingListEntry> waitingListEntries = new ArrayList<>();
+    private final List<ServiceType> serviceTypes = new ArrayList<>();
 
     // Add a patient
     public void addPatient(Patient patient) {
@@ -63,6 +70,10 @@ public class ClinicDataStore {
 
     // Check whether a slot has already been booked
     public boolean isSlotBooked(Long slotId) {
+     AvailabilitySlot slot = findAvailabilitySlot(slotId);
+     if (slot != null && slot.getStatus() == AvailabilityStatus.BOOKED) {
+        return true;
+     }
      for (Appointment appointment : appointments) {
         if (appointment.getSlot().getSlotId().equals(slotId)
                 && !appointment.getStatus().equals("CANCELLED")) {
@@ -90,6 +101,66 @@ public class ClinicDataStore {
     // Retrieve all appointments
      public List<Appointment> getAppointments() {
      return new ArrayList<>(appointments);
+}
+
+public void addReferral(Referral referral) {
+    if (referral == null) throw new IllegalArgumentException("Referral cannot be null.");
+    if (findReferral(referral.getReferralId()) != null) {
+        throw new IllegalArgumentException("Referral ID already exists.");
+    }
+    referrals.add(referral);
+}
+
+public Referral findReferral(Long referralId) {
+    if (referralId == null) return null;
+    for (Referral referral : referrals) {
+        if (referral.getReferralId().equals(referralId)) return referral;
+    }
+    return null;
+}
+
+public List<Referral> getReferrals() {
+    return new ArrayList<>(referrals);
+}
+
+public void addWaitingListEntry(WaitingListEntry entry) {
+    if (entry == null) throw new IllegalArgumentException("Waiting-list entry cannot be null.");
+    if (findWaitingListEntry(entry.getEntryId()) != null) {
+        throw new IllegalArgumentException("Waiting-list entry ID already exists.");
+    }
+    waitingListEntries.add(entry);
+}
+
+public WaitingListEntry findWaitingListEntry(Long entryId) {
+    if (entryId == null) return null;
+    for (WaitingListEntry entry : waitingListEntries) {
+        if (entry.getEntryId().equals(entryId)) return entry;
+    }
+    return null;
+}
+
+public List<WaitingListEntry> getWaitingListEntries() {
+    return new ArrayList<>(waitingListEntries);
+}
+
+public void addServiceType(ServiceType serviceType) {
+    if (serviceType == null) throw new IllegalArgumentException("Service type cannot be null.");
+    if (findServiceType(serviceType.getCode()) != null) {
+        throw new IllegalArgumentException("Service code already exists.");
+    }
+    serviceTypes.add(serviceType);
+}
+
+public ServiceType findServiceType(String code) {
+    if (code == null) return null;
+    for (ServiceType serviceType : serviceTypes) {
+        if (serviceType.getCode().equalsIgnoreCase(code.trim())) return serviceType;
+    }
+    return null;
+}
+
+public List<ServiceType> getServiceTypes() {
+    return new ArrayList<>(serviceTypes);
 }
 
 // Check whether a professional has an overlapping appointment
