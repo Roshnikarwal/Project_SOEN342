@@ -9,6 +9,7 @@ public class AvailabilitySlot {
     private HealthcareProfessional professional;
     private LocalDateTime startTime;
     private LocalDateTime endTime;
+    private AvailabilityStatus status;
 
     public AvailabilitySlot(
             Long slotId,
@@ -31,6 +32,7 @@ public class AvailabilitySlot {
         this.professional = professional;
         this.startTime = startTime;
         this.endTime = endTime;
+        this.status = AvailabilityStatus.AVAILABLE;
     }
 
     public Long getSlotId() {
@@ -47,5 +49,20 @@ public class AvailabilitySlot {
 
     public LocalDateTime getEndTime() {
         return endTime;
+    }
+
+    public AvailabilityStatus getStatus() {
+        return status;
+    }
+
+    public void markBooked() {
+        if (status != AvailabilityStatus.AVAILABLE) {
+            throw new IllegalStateException("Only available slots can be booked.");
+        }
+        status = AvailabilityStatus.BOOKED;
+    }
+
+    public void markAvailable() {
+        status = AvailabilityStatus.AVAILABLE;
     }
 }

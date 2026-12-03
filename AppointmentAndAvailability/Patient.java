@@ -11,6 +11,7 @@ public class Patient {
     private LocalDate dateOfBirth;
     private String phone;
     private String ramqNumber;
+    private ClinicalRecord clinicalRecord;
 
     public Patient(
             Long patientId,
@@ -61,5 +62,17 @@ public class Patient {
 
     public String getFullName() {
         return firstName + " " + lastName;
+    }
+
+    public ClinicalRecord getClinicalRecord() {
+        return clinicalRecord;
+    }
+
+    public void setClinicalRecord(ClinicalRecord clinicalRecord) {
+        if (clinicalRecord != null
+                && !clinicalRecord.getPatient().getPatientId().equals(patientId)) {
+            throw new IllegalArgumentException("Clinical record belongs to a different patient.");
+        }
+        this.clinicalRecord = clinicalRecord;
     }
 }

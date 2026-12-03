@@ -1,2 +1,9 @@
 out/
 *.class
+
+# Build files
+target/
+out/
+
+# SQLite database created by the application
+clinic.db
