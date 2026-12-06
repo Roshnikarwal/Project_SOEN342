@@ -9,11 +9,18 @@ public class AppointmentController {
 
     private final ClinicDataStore dataStore;
     private final ResourceAllocationController resourceAllocator;
+    private final WaitingListController waitingListController;
     private long nextAppointmentId = 1;
 
     public AppointmentController(ClinicDataStore dataStore) {
+        this(dataStore, new WaitingListController(dataStore));
+    }
+
+    public AppointmentController(ClinicDataStore dataStore,
+            WaitingListController waitingListController) {
         this.dataStore = dataStore;
         this.resourceAllocator = new ResourceAllocationController();
+        this.waitingListController = waitingListController;
         // continue the numbering after the appointments loaded from the database
         this.nextAppointmentId = dataStore.maxAppointmentId() + 1;
     }
@@ -26,6 +33,28 @@ public class AppointmentController {
 
     public Appointment bookAppointment(Long patientId, BookingInfo bookingInfo,
             ServiceType serviceType, Referral referral) {
+        return bookAppointmentInternal(patientId, bookingInfo, serviceType, referral, null);
+    }
+
+    /** Books the slot reserved for a waiting-list offer and closes that request. */
+    public Appointment acceptWaitingListOffer(Long entryId) {
+        WaitingListEntry entry = dataStore.findWaitingListEntry(entryId);
+        if (entry == null || entry.getStatus() != WaitingListStatus.OFFERED
+                || entry.getOfferedSlot() == null) {
+            throw new IllegalStateException("This waiting-list entry has no offered slot.");
+        }
+        AvailabilitySlot slot = entry.getOfferedSlot();
+        Appointment appointment = bookAppointmentInternal(
+                entry.getPatient().getPatientId(),
+                new BookingInfo(slot.getSlotId(), slot.getProfessional()),
+                null, null, entryId);
+        entry.markBooked();
+        dataStore.persistAll();
+        return appointment;
+    }
+
+    private Appointment bookAppointmentInternal(Long patientId, BookingInfo bookingInfo,
+            ServiceType serviceType, Referral referral, Long acceptedWaitingEntryId) {
 
         if (patientId == null || bookingInfo == null
                 || bookingInfo.getSlotId() == null
@@ -81,7 +110,9 @@ public class AppointmentController {
 
 
             // 5. Prevent booking the same slot twice
-            if (dataStore.isSlotBooked(slot.getSlotId())) {
+            if (dataStore.isSlotBooked(slot.getSlotId())
+                    && !dataStore.isSlotOfferedTo(
+                            slot.getSlotId(), acceptedWaitingEntryId)) {
                 throw new IllegalStateException(
                         "This appointment slot is already booked.");
             }
@@ -160,7 +191,7 @@ public class AppointmentController {
 
 
     // Cancel an appointment
-    public void cancelAppointment(Long appointmentId) {
+    public WaitingListEntry cancelAppointment(Long appointmentId) {
 
         synchronized (dataStore) {
 
@@ -174,6 +205,7 @@ public class AppointmentController {
 
             appointment.cancel();
             appointment.getSlot().markAvailable();
+            return waitingListController.offerFreedSlot(appointment.getSlot());
         }
     }
 

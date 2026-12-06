@@ -21,6 +21,8 @@ The first run starts with an empty database. To search the sample availability, 
 
 For a basic consultation flow, book an appointment, choose **11. Register patient arrival**, then **12. Record consultation**. Choose **13. View patient clinical record** to see its entries. Referrals can be created and assigned to an appointment with option **10**.
 
+To try the waiting list, use **18** to add a request with a professional or specialty and date range. Book an appointment in that slot, then cancel it with **7**. The app offers the released slot to the highest-priority matching request. Use **19** to view requests, **20** to accept an offer, **21** to decline it, **22** to remove a request, or **23** to change its priority.
+
 ## Resources and SQLite
 
 All data is saved in `clinic.db` (SQLite) in the folder where the application is started, and is loaded again the next time. Run `mvn compile exec:java -Dexec.mainClass=app.Main -Dexec.args=--memory` to run without saving anything. Delete `clinic.db` to start again with an empty database.
@@ -47,6 +49,12 @@ Choose **16. Define service type and resource requirements** to create a service
 | 15 | Update referral status |
 | 16 | Define service type and resource requirements |
 | 17 | View resources and their bookings |
+| 18 | Join waiting list |
+| 19 | View waiting list |
+| 20 | Accept offered slot |
+| 21 | Decline offered slot |
+| 22 | Remove from waiting list |
+| 23 | Change waiting-list priority |
 | 0 | Exit |
 
 ## Double-Booking Prevention

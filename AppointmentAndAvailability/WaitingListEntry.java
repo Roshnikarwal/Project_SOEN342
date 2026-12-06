@@ -6,6 +6,8 @@ import java.time.LocalDate;
 public class WaitingListEntry {
     private final Long entryId;
     private final Patient patient;
+    private final HealthcareProfessional requestedProfessional;
+    private final String requestedSpecialty;
     private int priority;
     private final LocalDate requestedFrom;
     private final LocalDate requestedTo;
@@ -13,6 +15,13 @@ public class WaitingListEntry {
     private AvailabilitySlot offeredSlot;
 
     public WaitingListEntry(Long entryId, Patient patient, int priority,
+                            LocalDate requestedFrom, LocalDate requestedTo) {
+        this(entryId, patient, null, null, priority, requestedFrom, requestedTo);
+    }
+
+    public WaitingListEntry(Long entryId, Patient patient,
+                            HealthcareProfessional requestedProfessional,
+                            String requestedSpecialty, int priority,
                             LocalDate requestedFrom, LocalDate requestedTo) {
         if (entryId == null || patient == null) {
             throw new IllegalArgumentException("Entry ID and patient are required.");
@@ -26,6 +35,9 @@ public class WaitingListEntry {
         }
         this.entryId = entryId;
         this.patient = patient;
+        this.requestedProfessional = requestedProfessional;
+        this.requestedSpecialty = requestedSpecialty == null
+                ? null : requestedSpecialty.trim();
         this.priority = priority;
         this.requestedFrom = requestedFrom;
         this.requestedTo = requestedTo;
@@ -34,6 +46,8 @@ public class WaitingListEntry {
 
     public Long getEntryId() { return entryId; }
     public Patient getPatient() { return patient; }
+    public HealthcareProfessional getRequestedProfessional() { return requestedProfessional; }
+    public String getRequestedSpecialty() { return requestedSpecialty; }
     public int getPriority() { return priority; }
     public LocalDate getRequestedFrom() { return requestedFrom; }
     public LocalDate getRequestedTo() { return requestedTo; }
@@ -46,6 +60,18 @@ public class WaitingListEntry {
             WaitingListStatus status, AvailabilitySlot offeredSlot) {
         WaitingListEntry entry = new WaitingListEntry(
                 entryId, patient, priority, requestedFrom, requestedTo);
+        entry.status = status;
+        entry.offeredSlot = offeredSlot;
+        return entry;
+    }
+
+    public static WaitingListEntry restore(Long entryId, Patient patient,
+            HealthcareProfessional requestedProfessional, String requestedSpecialty,
+            int priority, LocalDate requestedFrom, LocalDate requestedTo,
+            WaitingListStatus status, AvailabilitySlot offeredSlot) {
+        WaitingListEntry entry = new WaitingListEntry(entryId, patient,
+                requestedProfessional, requestedSpecialty, priority,
+                requestedFrom, requestedTo);
         entry.status = status;
         entry.offeredSlot = offeredSlot;
         return entry;
@@ -70,6 +96,17 @@ public class WaitingListEntry {
         if ((requestedFrom != null && slotDate.isBefore(requestedFrom))
                 || (requestedTo != null && slotDate.isAfter(requestedTo))) {
             throw new IllegalArgumentException("Slot date is outside the requested date range.");
+        }
+        if (requestedProfessional != null
+                && !requestedProfessional.getProfessionalId().equals(
+                        slot.getProfessional().getProfessionalId())) {
+            throw new IllegalArgumentException("Slot is for a different professional.");
+        }
+        if (requestedSpecialty != null && !requestedSpecialty.isBlank()
+                && (slot.getProfessional().getSpecialty() == null
+                    || !requestedSpecialty.equalsIgnoreCase(
+                            slot.getProfessional().getSpecialty()))) {
+            throw new IllegalArgumentException("Slot does not match the requested specialty.");
         }
         this.offeredSlot = slot;
         this.status = WaitingListStatus.OFFERED;

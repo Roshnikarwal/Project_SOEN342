@@ -31,7 +31,8 @@ public class Main {
                 : new ClinicDataStore(new DatabaseConnection("clinic.db"));
         CSVAvailabilityService csv = new CSVAvailabilityService(store);
         AvailabilityController controller = new AvailabilityController(store);
-        AppointmentController appointments = new AppointmentController(store);
+        WaitingListController waitingList = new WaitingListController(store);
+        AppointmentController appointments = new AppointmentController(store, waitingList);
         ConsultationController consultations = new ConsultationController(store);
 
         // Calendar export controller
@@ -64,6 +65,12 @@ public class Main {
                         + "\n15. Update referral status"
                         + "\n16. Define service type and resource requirements"
                         + "\n17. View resources and their bookings"
+                        + "\n18. Join waiting list"
+                        + "\n19. View waiting list"
+                        + "\n20. Accept offered slot"
+                        + "\n21. Decline offered slot"
+                        + "\n22. Remove from waiting list"
+                        + "\n23. Change waiting-list priority"
                         + "\n0. Exit");
 
                 System.out.print("Choose an option: ");
@@ -137,6 +144,30 @@ public class Main {
 
                         case "17":
                             viewResources(store);
+                            break;
+
+                        case "18":
+                            addToWaitingList(input, waitingList, store);
+                            break;
+
+                        case "19":
+                            viewWaitingList(waitingList);
+                            break;
+
+                        case "20":
+                            acceptWaitingListOffer(input, waitingList, appointments);
+                            break;
+
+                        case "21":
+                            declineWaitingListOffer(input, waitingList);
+                            break;
+
+                        case "22":
+                            removeFromWaitingList(input, waitingList);
+                            break;
+
+                        case "23":
+                            changeWaitingListPriority(input, waitingList);
                             break;
 
                         case "0":
@@ -594,9 +625,13 @@ public class Main {
         Long appointmentId = Long.parseLong(
                 input.nextLine().trim());
 
-        controller.cancelAppointment(appointmentId);
+        WaitingListEntry offered = controller.cancelAppointment(appointmentId);
 
         System.out.println("Appointment cancelled successfully.");
+        if (offered != null) {
+            System.out.printf("Slot offered to waiting-list entry %d (%s).%n",
+                    offered.getEntryId(), offered.getPatient().getFullName());
+        }
     }
 
     // NEW: Finalize an appointment
@@ -885,6 +920,127 @@ private static void viewReferrals(AppointmentController controller) {
         System.out.println("Issued: " + referral.getIssueDate());
         System.out.println("Status: " + referral.getStatus());
     }
+}
+
+private static void addToWaitingList(Scanner input,
+        WaitingListController controller, ClinicDataStore store) {
+    System.out.print("Patient ID: ");
+    long patientId = Long.parseLong(input.nextLine().trim());
+    Patient patient = store.findPatient(patientId);
+    if (patient == null) {
+        System.out.print("First name: ");
+        String first = input.nextLine().trim();
+        System.out.print("Last name: ");
+        String last = input.nextLine().trim();
+        System.out.print("Date of birth (YYYY-MM-DD, or blank): ");
+        String dob = input.nextLine().trim();
+        System.out.print("Phone: ");
+        String phone = input.nextLine().trim();
+        System.out.print("RAMQ number (or blank): ");
+        String ramq = input.nextLine().trim();
+        patient = new Patient(patientId, first, last,
+                dob.isEmpty() ? null : LocalDate.parse(dob), phone, ramq);
+        store.addPatient(patient);
+    }
+
+    System.out.print("Requested professional ID (blank for any): ");
+    String professionalText = input.nextLine().trim();
+    HealthcareProfessional professional = null;
+    if (!professionalText.isEmpty()) {
+        professional = store.findHealthcareProfessional(
+                Long.parseLong(professionalText));
+        if (professional == null) {
+            throw new IllegalArgumentException("Professional not found.");
+        }
+    }
+    System.out.print("Requested specialty (blank for any): ");
+    String specialty = input.nextLine().trim();
+    LocalDate from = readOptionalDate(input,
+            "Requested from date (YYYY-MM-DD, blank for any): ");
+    LocalDate to = readOptionalDate(input,
+            "Requested to date (YYYY-MM-DD, blank for any): ");
+    System.out.print("Priority (1 is highest): ");
+    int priority = Integer.parseInt(input.nextLine().trim());
+
+    WaitingListEntry entry = controller.addRequest(patientId, professional,
+            specialty, from, to, priority);
+    System.out.println("Added waiting-list entry " + entry.getEntryId() + ".");
+}
+
+private static void viewWaitingList(WaitingListController controller) {
+    List<WaitingListEntry> entries = controller.getEntries();
+    if (entries.isEmpty()) {
+        System.out.println("Waiting list is empty.");
+        return;
+    }
+    printWaitingListEntries(entries);
+}
+
+private static void printWaitingListEntries(List<WaitingListEntry> entries) {
+    for (WaitingListEntry entry : entries) {
+        System.out.printf("%d | priority %d | %s | %s",
+                entry.getEntryId(), entry.getPriority(),
+                entry.getPatient().getFullName(), entry.getStatus());
+        if (entry.getRequestedProfessional() != null) {
+            System.out.print(" | professional: "
+                    + entry.getRequestedProfessional().getFullName());
+        }
+        if (entry.getRequestedSpecialty() != null
+                && !entry.getRequestedSpecialty().isBlank()) {
+            System.out.print(" | specialty: " + entry.getRequestedSpecialty());
+        }
+        System.out.printf(" | dates: %s to %s",
+                entry.getRequestedFrom() == null ? "any" : entry.getRequestedFrom(),
+                entry.getRequestedTo() == null ? "any" : entry.getRequestedTo());
+        if (entry.getOfferedSlot() != null) {
+            System.out.print(" | offered slot: " + entry.getOfferedSlot().getSlotId());
+        }
+        System.out.println();
+    }
+}
+
+private static void acceptWaitingListOffer(Scanner input,
+        WaitingListController waitingList, AppointmentController appointments) {
+    List<WaitingListEntry> offeredEntries = waitingList.getEntries().stream()
+            .filter(entry -> entry.getStatus() == WaitingListStatus.OFFERED)
+            .toList();
+    if (offeredEntries.isEmpty()) {
+        System.out.println("No offered slots to accept. Cancel an appointment "
+                + "whose professional, specialty, and date match a waiting-list request.");
+        return;
+    }
+    printWaitingListEntries(offeredEntries);
+    System.out.print("Entry ID to accept: ");
+    Long id = Long.parseLong(input.nextLine().trim());
+    Appointment appointment = waitingList.acceptOffer(id, appointments);
+    System.out.println("Offer accepted; appointment "
+            + appointment.getAppointmentId() + " booked.");
+}
+
+private static void declineWaitingListOffer(Scanner input,
+        WaitingListController waitingList) {
+    viewWaitingList(waitingList);
+    System.out.print("Entry ID to decline: ");
+    waitingList.declineOffer(Long.parseLong(input.nextLine().trim()));
+    System.out.println("Offer declined; entry returned to WAITING.");
+}
+
+private static void removeFromWaitingList(Scanner input,
+        WaitingListController waitingList) {
+    viewWaitingList(waitingList);
+    System.out.print("Entry ID to remove: ");
+    waitingList.remove(Long.parseLong(input.nextLine().trim()));
+    System.out.println("Entry removed from the waiting list.");
+}
+
+private static void changeWaitingListPriority(Scanner input,
+        WaitingListController waitingList) {
+    viewWaitingList(waitingList);
+    System.out.print("Entry ID: ");
+    Long id = Long.parseLong(input.nextLine().trim());
+    System.out.print("New priority (1 is highest): ");
+    waitingList.changePriority(id, Integer.parseInt(input.nextLine().trim()));
+    System.out.println("Waiting-list priority updated.");
 }
 
 private static void defineServiceType(Scanner input, ClinicDataStore store) {
