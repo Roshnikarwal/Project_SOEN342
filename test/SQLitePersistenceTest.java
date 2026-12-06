@@ -74,7 +74,8 @@ public class SQLitePersistenceTest {
                 "Dry cough", "Bronchitis", "Rest and fluids", true);
 
         WaitingListEntry waiting = new WaitingListEntry(
-                1L, ben, 1, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+                1L, ben, p1, "Family Medicine", 1,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
         waiting.offer(store.findAvailabilitySlot(3L));
         store.addWaitingListEntry(waiting);
 
@@ -127,14 +128,24 @@ public class SQLitePersistenceTest {
         check("waiting list entry is loaded",
                 reopened.getWaitingListEntries().size() == 1
                 && reopened.getWaitingListEntries().get(0).getStatus() == WaitingListStatus.OFFERED
-                && reopened.getWaitingListEntries().get(0).getOfferedSlot() != null);
+                && reopened.getWaitingListEntries().get(0).getOfferedSlot() != null
+                && reopened.getWaitingListEntries().get(0).getRequestedProfessional() != null
+                && reopened.getWaitingListEntries().get(0).getRequestedProfessional()
+                        .getProfessionalId().equals(1L)
+                && "Family Medicine".equals(
+                        reopened.getWaitingListEntries().get(0).getRequestedSpecialty()));
 
-        // numbering continues after the saved appointments
+        // The persisted offer reserves slot 3. Accept it after restart and verify
+        // that the next appointment ID is assigned to the waiting-list patient.
         AppointmentController again = new AppointmentController(reopened);
-        Appointment next = again.bookAppointment(
-                2L, new BookingInfo(3L, reopened.findHealthcareProfessional(1L)),
-                reopened.findServiceType("CHECKUP"), null);
-        check("appointment numbering continues", next.getAppointmentId() == 3L);
+        WaitingListController waitingListController = new WaitingListController(reopened);
+        Appointment next = waitingListController.acceptOffer(1L, again);
+        check("persisted waiting-list offer can be accepted after restart",
+                next.getAppointmentId() == 3L
+                && next.getPatient().getPatientId().equals(2L)
+                && next.getSlot().getSlotId().equals(3L)
+                && reopened.getWaitingListEntries().get(0).getStatus()
+                        == WaitingListStatus.BOOKED);
 
         // a booking that only touches the saved one is allowed
         Appointment touching = again.bookAppointment(1L,
