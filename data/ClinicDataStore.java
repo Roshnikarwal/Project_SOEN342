@@ -68,7 +68,8 @@ public class ClinicDataStore {
         appointmentMapper = new AppointmentMapper(
                 patientMapper, professionalMapper, slotMapper,
                 referralMapper, serviceTypeMapper, resourceMapper);
-        waitingListMapper = new WaitingListEntryMapper(patientMapper, slotMapper);
+        waitingListMapper = new WaitingListEntryMapper(
+                patientMapper, professionalMapper, slotMapper);
         clinicalRecordMapper = new ClinicalRecordMapper(patientMapper);
 
         database.inTransaction(c -> {
@@ -127,6 +128,12 @@ public class ClinicDataStore {
                 everyone.putIfAbsent(
                         r.getRequestedProfessional().getProfessionalId(),
                         r.getRequestedProfessional());
+            }
+        }
+        for (WaitingListEntry entry : waitingListEntries) {
+            HealthcareProfessional requested = entry.getRequestedProfessional();
+            if (requested != null) {
+                everyone.putIfAbsent(requested.getProfessionalId(), requested);
             }
         }
 
@@ -332,6 +339,7 @@ public class ClinicDataStore {
      if (slot != null && slot.getStatus() == AvailabilityStatus.BOOKED) {
         return true;
      }
+     if (isSlotOffered(slotId)) return true;
      for (Appointment appointment : appointments) {
         if (appointment.getSlot().getSlotId().equals(slotId)
                 && !appointment.getStatus().equals("CANCELLED")) {
@@ -339,6 +347,25 @@ public class ClinicDataStore {
         }
     }
      return false;
+}
+
+public boolean isSlotOffered(Long slotId) {
+    for (WaitingListEntry entry : waitingListEntries) {
+        if (entry.getStatus() == AppointmentAndAvailability.WaitingListStatus.OFFERED
+                && entry.getOfferedSlot() != null
+                && entry.getOfferedSlot().getSlotId().equals(slotId)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+public boolean isSlotOfferedTo(Long slotId, Long entryId) {
+    WaitingListEntry entry = findWaitingListEntry(entryId);
+    return entry != null
+            && entry.getStatus() == AppointmentAndAvailability.WaitingListStatus.OFFERED
+            && entry.getOfferedSlot() != null
+            && entry.getOfferedSlot().getSlotId().equals(slotId);
 }
 
     // Retrieve all availability slots for CSV export
