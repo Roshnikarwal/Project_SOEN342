@@ -198,3 +198,12 @@ These include:
 - Sequence Diagrams
 - Interaction Diagrams
 - OCL Constraints
+
+## Iteration IV – Final Demo Video
+
+The video demonstrates the functionalities of the
+Clinic Appointment Tracking System.
+
+**Duration:** 6 minutes and 34 seconds
+
+[Watch the final demo video](https://drive.google.com/file/d/1rZLy9Qy70L7paSHodaYZbHPe7CGuT3BM/view?usp=sharing)
